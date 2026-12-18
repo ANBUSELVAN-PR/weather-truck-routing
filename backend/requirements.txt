@@ -1,0 +1,8 @@
+Django>=5.2,<5.3
+djangorestframework>=3.16,<4
+httpx>=0.28,<1
+python-dotenv>=1.1,<2
+pytest>=8,<9
+pytest-django>=4.11,<5
+respx>=0.22,<1
+ruff>=0.12,<1
