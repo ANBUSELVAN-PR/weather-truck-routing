@@ -5,6 +5,7 @@ import TripForm from "./components/TripForm";
 import RouteCards from "./components/RouteCards";
 import CheckpointList from "./components/CheckpointList";
 import Legend from "./components/Legend";
+import ForecastSlider from "./components/ForecastSlider";
 import styles from "./App.module.css";
 
 const MapView = lazy(() => import("./map/MapView"));
@@ -15,6 +16,9 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [lastRequest, setLastRequest] = useState<PlanRequest | null>(null);
+  const [frame, setFrame] = useState(0);
+  const [opacity, setOpacity] = useState(70);
+  const [heatmapEnabled, setHeatmapEnabled] = useState(true);
 
   async function submit(request: PlanRequest) {
     setLastRequest(request);
@@ -48,6 +52,6 @@ export default function App() {
       </>}
       {!data && !loading && !error && <section className={styles.section}><p className={styles.status}>Enter a trip to compare routes and arrival-time weather.</p></section>}
     </aside>
-    <div className={styles.map}><Suspense fallback={<div className={styles.status}>Loading map...</div>}><MapView routes={data?.routes ?? []} selectedId={selectedId} onSelect={setSelectedId} /></Suspense></div>
+    <div className={styles.map}><Suspense fallback={<div className={styles.status}>Loading map...</div>}><MapView routes={data?.routes ?? []} selectedId={selectedId} heatmap={data?.heatmap ?? null} frame={frame} opacity={opacity} heatmapEnabled={heatmapEnabled} onSelect={setSelectedId} /></Suspense>{data?.heatmap && <ForecastSlider frame={frame} startTime={data.heatmap.startTime} opacity={opacity} enabled={heatmapEnabled} onFrame={setFrame} onOpacity={setOpacity} onEnabled={setHeatmapEnabled} />}</div>
   </main>;
 }

@@ -29,12 +29,25 @@ export interface RouteOption {
   rankReason?: string;
 }
 
+export interface HeatmapCell {
+  index: number;
+  levels: number[];
+}
+
+export interface Heatmap {
+  bounds: [number, number, number, number] | null;
+  cols: number;
+  rows: number;
+  startTime: string;
+  cells: HeatmapCell[];
+}
+
 export interface PlanResponse {
   resolvedOrigin: { lat: number; lon: number; label: string };
   resolvedDestination: { lat: number; lon: number; label: string };
   routes: RouteOption[];
   recommendation: { routeId: string; safe: boolean; reason: string };
-  heatmap: { bounds: [number, number, number, number] | null; cols: number; rows: number; startTime: string; cells: unknown[] };
+  heatmap: Heatmap;
   warnings: string[];
 }
 

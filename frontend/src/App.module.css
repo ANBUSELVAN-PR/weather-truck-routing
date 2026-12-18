@@ -1,6 +1,6 @@
 .app { height: 100vh; display: grid; grid-template-columns: 380px minmax(0, 1fr); background: #f4f6f5; }
 .panel { overflow-y: auto; border-right: 1px solid #d6ddda; background: #fff; }
-.map { min-width: 0; min-height: 0; }
+.map { position: relative; min-width: 0; min-height: 0; }
 .header { padding: 18px 20px 12px; border-bottom: 1px solid #e5e9e7; }
 .header h1 { margin: 0; font-size: 20px; }
 .section { padding: 16px 20px; border-bottom: 1px solid #e5e9e7; }

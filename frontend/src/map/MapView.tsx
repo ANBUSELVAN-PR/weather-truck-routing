@@ -1,12 +1,12 @@
 import { useEffect, useRef } from "react";
 import maplibregl, { type Map } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import type { RouteOption } from "../api/types";
+import type { Heatmap, RouteOption } from "../api/types";
 import { riskColor } from "../lib/riskColors";
 
-interface Props { routes: RouteOption[]; selectedId: string; onSelect: (id: string) => void }
+interface Props { routes: RouteOption[]; selectedId: string; heatmap: Heatmap | null; frame: number; opacity: number; heatmapEnabled: boolean; onSelect: (id: string) => void }
 
-export default function MapView({ routes, selectedId, onSelect }: Props) {
+export default function MapView({ routes, selectedId, heatmap, frame, opacity, heatmapEnabled, onSelect }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<Map | null>(null);
 
@@ -50,6 +50,49 @@ export default function MapView({ routes, selectedId, onSelect }: Props) {
     };
     if (map.isStyleLoaded()) update(); else map.once("load", update);
   }, [routes, selectedId, onSelect]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !heatmap?.bounds || !heatmap.cols || !heatmap.rows) return;
+
+    const updateCanvas = () => {
+      let canvas = document.getElementById("weather-heatmap-canvas") as HTMLCanvasElement | null;
+      if (!canvas) {
+        canvas = document.createElement("canvas");
+        canvas.id = "weather-heatmap-canvas";
+      }
+      canvas.width = heatmap.cols;
+      canvas.height = heatmap.rows;
+      const context = canvas.getContext("2d");
+      if (!context) return;
+      context.clearRect(0, 0, canvas.width, canvas.height);
+
+      const colors = ["#3a9d66", "#e2b93b", "#ed7d31", "#c43d3d", "#5b2d82"];
+      heatmap.cells.forEach(cell => {
+        const level = cell.levels[frame] ?? 0;
+        const col = cell.index % heatmap.cols;
+        const row = Math.floor(cell.index / heatmap.cols);
+        context.globalAlpha = 0.78;
+        context.fillStyle = colors[level] ?? colors[0];
+        context.fillRect(col, row, 1, 1);
+      });
+
+      const bounds = heatmap.bounds;
+      if (!bounds) return;
+      const [west, south, east, north] = bounds;
+      if (!map.getSource("weather-heatmap")) {
+        map.addSource("weather-heatmap", { type: "canvas", canvas: "weather-heatmap-canvas", coordinates: [[west, north], [east, north], [east, south], [west, south]], animate: false });
+      }
+      if (!map.getLayer("weather-heatmap-layer")) {
+        map.addLayer({ id: "weather-heatmap-layer", type: "raster", source: "weather-heatmap", paint: { "raster-opacity": opacity / 100, "raster-resampling": "linear" } }, "route-lines");
+      } else {
+        map.setPaintProperty("weather-heatmap-layer", "raster-opacity", opacity / 100);
+      }
+      map.setLayoutProperty("weather-heatmap-layer", "visibility", heatmapEnabled ? "visible" : "none");
+    };
+
+    if (map.isStyleLoaded()) updateCanvas(); else map.once("load", updateCanvas);
+  }, [heatmap, frame, opacity, heatmapEnabled]);
 
   return <div ref={container} style={{ width: "100%", height: "100%" }} />;
 }

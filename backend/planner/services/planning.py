@@ -1,3 +1,4 @@
+import math
 from datetime import UTC, datetime, timedelta
 
 from planner.domain.geo import haversine_miles, interpolate_eta, sample_miles
@@ -48,6 +49,71 @@ def _hour_stamp(eta: datetime) -> int:
     return int(eta.astimezone(UTC).replace(minute=0, second=0, microsecond=0).timestamp())
 
 
+async def _build_heatmap(route_points: list[dict], departure: datetime, load_weight_lb: float) -> dict:
+    if not route_points:
+        return {"bounds": None, "cols": 0, "rows": 0, "startTime": departure.isoformat(), "cells": []}
+
+    lons = [point["longitude"] for point in route_points]
+    lats = [point["latitude"] for point in route_points]
+    west, east = min(lons), max(lons)
+    south, north = min(lats), max(lats)
+
+    def mercator(lat: float) -> float:
+        return math.log(math.tan(math.pi / 4 + math.radians(lat) / 2))
+
+    min_y, max_y = mercator(south), mercator(north)
+    cell_miles = 12.0
+    for _ in range(5):
+        lon_step = cell_miles / max(((abs(south) + abs(north)) / 2) / 57.296, 1)
+        lat_step = cell_miles / 69.0
+        longitude_count = max(2, math.ceil((east - west) / max(lon_step, 0.01)) + 1)
+        y_count = max(2, math.ceil((max_y - min_y) / max(lat_step / 69.0, 0.0001)) + 1)
+
+        occupied = []
+        for row in range(y_count):
+            y = min_y + (max_y - min_y) * row / max(y_count - 1, 1)
+            lat = math.degrees(2 * math.atan(math.exp(y)) - math.pi / 2)
+            for col in range(longitude_count):
+                lon = west + (east - west) * col / max(longitude_count - 1, 1)
+                nearest_distance = min(haversine_miles(lat, lon, point["latitude"], point["longitude"]) for point in route_points)
+                if nearest_distance <= 25:
+                    occupied.append((col, row, lat, lon))
+        if len(occupied) <= 300:
+            cols, rows = longitude_count, y_count
+            break
+        cell_miles *= 1.35
+    else:
+        cols, rows = longitude_count, y_count
+
+    coordinates = [(lat, lon) for _, _, lat, lon in occupied]
+    if not coordinates:
+        return {"bounds": [west, south, east, north], "cols": cols, "rows": rows, "startTime": departure.isoformat(), "cells": []}
+
+    stamps = [int(departure.astimezone(UTC).replace(minute=0, second=0, microsecond=0).timestamp()) + 3600 * hour for hour in range(49)]
+    weather = OpenMeteoClient()
+
+    data = await weather.forecast(coordinates, stamps)
+    if isinstance(data, dict):
+        data = [data]
+
+    cells = []
+    for index, (col, row, lat, lon) in enumerate(occupied):
+        forecast = data[min(index, len(data) - 1)].get("hourly", {})
+        levels = []
+        for stamp in stamps:
+            wind = _nearest_hour_value(forecast, stamp, "wind_speed_10m", nearest=True)
+            rain_index = next((item for item, time in enumerate(forecast.get("time", [])) if time >= stamp), None)
+            if rain_index is None:
+                raise RuntimeError("Open-Meteo forecast does not cover the heatmap horizon")
+            rain = float(forecast["rain"][rain_index]) + float(forecast["showers"][rain_index])
+            snow = float(forecast["snowfall"][rain_index])
+            level, _reasons = checkpoint_risk(wind, rain, snow, load_weight_lb)
+            levels.append(level)
+        cells.append({"index": row * cols + col, "levels": levels})
+
+    return {"bounds": [west, south, east, north], "cols": cols, "rows": rows, "startTime": departure.isoformat(), "cells": cells}
+
+
 def _nearest_hour_value(hourly: dict, stamp: int, key: str, nearest: bool = False) -> float:
     times = hourly.get("time", [])
     values = hourly.get(key)
@@ -72,6 +138,7 @@ async def plan(origin: dict, destination: dict, departure: datetime, load_weight
     route_data = await tomtom.routes(origin, destination, departure.isoformat(), load_weight_lb)
     weather = OpenMeteoClient()
     routes = []
+    all_route_points: list[dict] = []
 
     now = datetime.now(UTC)
     if departure.astimezone(UTC) < now:
@@ -82,6 +149,7 @@ async def plan(origin: dict, destination: dict, departure: datetime, load_weight
         distance_miles = float(summary.get("lengthInMeters", 0)) / METERS_PER_MILE
         travel_seconds = float(summary.get("travelTimeInSeconds", 0))
         points = _full_geometry(route)
+        all_route_points.extend(points)
         if not points:
             continue
 
@@ -167,6 +235,6 @@ async def plan(origin: dict, destination: dict, departure: datetime, load_weight
             "safe": not no_travel,
             "reason": ("Do not travel at this time: consider delaying departure" if no_travel else best["rankReason"]),
         },
-        "heatmap": {"bounds": None, "cols": 0, "rows": 0, "startTime": departure.isoformat(), "cells": []},
+        "heatmap": await _build_heatmap(all_route_points, departure, load_weight_lb),
         "warnings": ["Heatmap frame generation is being finalized"] if len(ranked) < 3 else [],
     }
