@@ -4,7 +4,7 @@ interface Props { frame: number; startTime: string; opacity: number; enabled: bo
 
 export default function ForecastSlider({ frame, startTime, opacity, enabled, onFrame, onOpacity, onEnabled }: Props) {
   const date = new Date(new Date(startTime).getTime() + frame * 3600000);
-  const localTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZoneName: "short" }).format(date);
+  const localTime = new Intl.DateTimeFormat(undefined, { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" }).format(date);
   return <section className={styles.slider}>
     <label className={styles.toggle}><input type="checkbox" checked={enabled} onChange={event => onEnabled(event.target.checked)} /><span>Weather heatmap</span></label>
     <div className={styles.time}><strong>Hour +{frame}</strong><small>{localTime}</small></div>

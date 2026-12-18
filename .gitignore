@@ -19,6 +19,7 @@ coverage/
 # IDE/OS
 .vscode/
 .DS_Store
+.vercel/
 
 # Logs
 *.log
