@@ -1,0 +1,1 @@
+.list { display: grid; max-height: 220px; overflow-y: auto; }.row { display: grid; grid-template-columns: 12px 1fr; gap: 8px; align-items: center; min-height: 46px; border-bottom: 1px solid #edf0ef; }.row div { display: grid; }.row small { color: #718078; }.dot { width: 10px; height: 10px; border-radius: 50%; }
